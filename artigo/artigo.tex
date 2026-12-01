@@ -1,0 +1,257 @@
+\documentclass[conference]{IEEEtran}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[portuguese]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage{array}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{url}
+\usepackage{hyperref}
+
+\begin{document}
+
+\title{Geração de Números Aleatórios Quânticos versus Pseudoaleatórios Clássicos: Simulação, Análise Estatística e Aplicação Prática}
+
+\author{
+\IEEEauthorblockN{Josué Sucupira de Oliveira e Calebe Sucupira de Oliveira}
+\IEEEauthorblockA{Disciplina de Computação Quântica \\
+Novembro de 2026}
+}
+
+\maketitle
+
+\begin{abstract}
+A geração de números aleatórios é essencial para criptografia, simulações numéricas e sorteios digitais. Enquanto geradores clássicos pseudoaleatórios, conhecidos como PRNGs, dependem de fórmulas matemáticas determinísticas e de uma semente inicial, geradores quânticos, os QRNGs, produzem aleatoriedade real a partir da medição de qubits em superposição. Neste trabalho, implementa-se um QRNG com portas Hadamard no Qiskit, usando o simulador \texttt{AerSimulator}, em cenário ideal, sob ruído simulado de hardware NISQ e após pós-processamento com o extrator de Von Neumann, além de uma execução real no processador \texttt{ibm\_fez} da IBM Quantum. Os resultados são comparados com dois PRNGs clássicos: o Gerador Congruente Linear de 8 bits e o Mersenne Twister. Usando $N = 16.384$ bits, avaliam-se proporção de bits, entropia, teste Qui-Quadrado, teste de sequências \textit{Runs}, detecção de padrões periódicos via FFT/DFT, autocorrelação, mapa visual $128 \times 128$ e estimativa de $\pi$ por Monte Carlo. Os experimentos mostram que o LCG engana testes simples de contagem com $p = 1{,}0000$, mas revela padrões claros na autocorrelação de $0{,}2244$ e no bitmap; já o extrator de Von Neumann corrige o viés causado pelo ruído físico, elevando o $p$-valor de $0{,}0014$ para $0{,}2916$, e o hardware \texttt{ibm\_fez} atinge entropia de $0{,}999915$ bit/bit. Por fim, apresenta-se a aplicação prática \textit{QRNG Lab}.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Computação Quântica, QRNG, PRNG, Porta Hadamard, Qiskit, IBM Quantum.
+\end{IEEEkeywords}
+
+\section{Introdução}
+Números aleatórios de boa qualidade são fundamentais em diversas áreas da computação, como criação de chaves criptográficas, senhas seguras, simulações de Monte Carlo e sorteios digitais \cite{knuth1997, herrero2017}. Em computadores clássicos comuns, porém, executar um algoritmo sempre produz o mesmo resultado para a mesma entrada. Por isso, recorre-se aos Geradores de Números Pseudoaleatórios, chamados de PRNGs, que usam equações determinísticas para transformar uma semente inicial, ou \textit{seed}, em uma sequência que apenas \textit{parece} aleatória.
+
+Na computação quântica, a aleatoriedade surge de forma natural. Ao colocar um qubit em superposição uniforme com a porta Hadamard e realizar uma medição, o resultado colapsa para `0` ou `1` com exatos $50\%$ de probabilidade para cada lado \cite{nielsen2010}. Mesmo conhecendo todo o circuito e o estado inicial do qubit, é fisicamente impossível prever qual bit será obtido antes da medição.
+
+Na prática, computadores quânticos atuais, chamados de dispositivos NISQ \cite{preskill2018}, sofrem pequenas imperfeições físicas, especialmente erros na leitura dos qubits, que podem puxar levemente a contagem de `0`s e `1`s para um dos lados. Para corrigir esse efeito, utilizam-se filtros simples de pós-processamento, como o extrator de Von Neumann \cite{vonneumann1951}.
+
+Este trabalho compara experimentalmente dois geradores clássicos, LCG e Mersenne Twister, com o QRNG quântico simulado com e sem ruído, pós-processado e executado no processador real \texttt{ibm\_fez} da IBM Quantum, além de entregar a aplicação prática \textit{QRNG Lab} para geração de chaves, senhas e sorteios.
+
+\section{Fundamentação Teórica}
+\label{sec:fund}
+
+\subsection{Geradores Pseudoaleatórios Clássicos}
+Um PRNG é um algoritmo que gera números sequencialmente a partir de uma semente inicial. Como o estado interno é finito, toda sequência clássica acaba se repetindo após algum período.
+
+\textbf{Gerador Congruente Linear, LCG:} calcula o próximo número pela fórmula modular \cite{knuth1997}:
+\begin{equation}
+X_{k+1} = (a X_k + c) \bmod m,
+\end{equation}
+onde $m$ é o módulo, $a$ é o multiplicador e $c$ é o incremento. É muito rápido e simples, mas quando usa parâmetros pequenos, como $m = 256$ de 8 bits, apresenta ciclos curtos e padrões repetitivos fáceis de detectar.
+
+\textbf{Mersenne Twister, MT19937:} é o gerador padrão do módulo \texttt{random} do Python \cite{matsumoto1998}. Possui um período gigantesco de $2^{19937} - 1$ e passa na maioria dos testes estatísticos. Ainda assim, continua sendo determinístico: se um observador capturar $624$ saídas consecutivas, consegue reconstruir o estado interno e prever os próximos números, razão pela qual não deve ser usado para criptografia.
+
+\subsection{Gerador Quântico com Porta Hadamard}
+Um qubit começa normalmente no estado $|0\rangle$. Aplicando a porta quântica Hadamard $H$, o qubit entra em superposição uniforme:
+\begin{equation}
+H = \frac{1}{\sqrt{2}} \begin{pmatrix} 1 & 1 \\ 1 & -1 \end{pmatrix}, \quad H|0\rangle = \frac{1}{\sqrt{2}}(|0\rangle + |1\rangle).
+\end{equation}
+
+Ao realizar uma medição projetiva na base computacional $\{|0\rangle, |1\rangle\}$ \cite[Cap.~1 e Seção~2.2.5]{nielsen2010}, as probabilidades de saída são dadas pelo quadrado das amplitudes:
+\begin{equation}
+P(0) = \left(\frac{1}{\sqrt{2}}\right)^2 = \frac{1}{2}, \qquad P(1) = \left(\frac{1}{\sqrt{2}}\right)^2 = \frac{1}{2}.
+\end{equation}
+Com $n$ qubits em paralelo, cada execução ou \textit{shot} do circuito gera $n$ bits independentes e equiprováveis, totalizando $1$ bit de entropia por qubit.
+
+\subsection{Ruído de Hardware e Extrator de Von Neumann}
+Em processadores quânticos reais, o erro de porta por despolarização e, principalmente, o erro assimétrico de leitura, ligado ao relaxamento físico de \textit{amplitude damping} $T_1$ \cite[Seção~8.3.5]{nielsen2010}, fazem com que o estado $|1\rangle$ decaia para $|0\rangle$ durante a medição com mais frequência do que o inverso, gerando um leve desvio na proporção de bits, como $48{,}75\%$ de `1`s em vez de $50\%$.
+
+Para avaliar esse desvio no pior caso, além da entropia binária de Shannon $H(X) = -p_0\log_2 p_0 - p_1\log_2 p_1$ \cite[Seção~11.2.1]{nielsen2010}, utiliza-se a \textbf{Min-Entropia} $H_\infty$:
+\begin{equation}
+H_\infty(X) = -\log_2\left(\max(p_0, p_1)\right).
+\end{equation}
+
+Para eliminar qualquer viés constante sem depender de suposições complexas, Von Neumann \cite{vonneumann1951} propôs um método simples de leitura em pares $(b_{2i}, b_{2i+1})$:
+\begin{equation}
+(0, 1) \mapsto 0, \quad (1, 0) \mapsto 1, \quad (0, 0) \text{ e } (1, 1) \mapsto \text{descartado}.
+\end{equation}
+Como a probabilidade do par $(0, 1)$ é $(1-p)p$ e a do par $(1, 0)$ é exatamente a mesma $p(1-p)$, os bits mantidos ficam perfeitamente equilibrados em $50\% / 50\%$, ao custo de descartar cerca de metade dos bits brutos. Em aplicações de segurança, pode-se ainda aplicar uma função hash como o SHA-256 para misturar e comprimir os bits.
+
+\section{Metodologia e Testes Estatísticos}
+\label{sec:met}
+
+\subsection{Circuito Quântico e Cenários Avaliados}
+O circuito QRNG, ilustrado na Fig.~\ref{fig:circuito}, aplica portas Hadamard em $8$ qubits paralelos e realiza a medição de todos eles. Para gerar $N = 16.384$ bits, equivalentes a $2.048$ bytes ou a uma imagem binária de $128 \times 128$ pixels, executam-se $2.048$ \textit{shots}.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\columnwidth]{../figuras/circuito_qrng.png}
+    \caption{Circuito QRNG de 8 qubits implementado em Qiskit.}
+    \label{fig:circuito}
+\end{figure}
+
+A Tabela~\ref{tab:cenarios} lista os seis cenários comparados em Python 3.12 com \texttt{qiskit} 2.6.2, \texttt{qiskit-aer} 0.18.4 e \texttt{qiskit-ibm-runtime} 0.52.1.
+
+\begin{table}[htbp]
+\centering
+\caption{Parâmetros dos cenários experimentais ($N = 16.384$ bits).}
+\label{tab:cenarios}
+\footnotesize
+\renewcommand{\arraystretch}{1.18}
+\begin{tabular}{@{} >{\raggedright\arraybackslash}p{0.37\columnwidth} >{\raggedright\arraybackslash}p{0.55\columnwidth} @{}}
+\toprule
+\textbf{Cenário} & \textbf{Configuração Experimental} \\
+\midrule
+LCG (8 bits)                   & $a=137,\; c=187,\; m=256$, semente $7$ \\
+Mersenne Twister               & Módulo padrão \texttt{random} (Python), semente $42$ \\
+QRNG Ideal (Qiskit)            & \texttt{AerSimulator} sem ruído, $2.048$ \textit{shots} \\
+QRNG Ruído (NISQ)              & Erro de porta $2\%$; leitura $p_{0\to 1}=3\%$, $p_{1\to 0}=6\%$ \\
+QRNG Ruído + Von Neumann       & Extração de $16.384$ bits do fluxo NISQ bruto \\
+IBM Quantum (\texttt{ibm\_fez}) & Hardware real via \texttt{SamplerV2}, $2.048$ \textit{shots} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Métricas de Avaliação Estatística}
+Para verificar se os bits se comportam como uma sequência verdadeiramente aleatória, adotou-se o nível de significância $\alpha = 0{,}01$, em que $p\text{-valor} \ge 0{,}01$ indica aprovação. Aplicaram-se os seguintes testes:
+\begin{enumerate}
+    \item \textbf{Teste Monobit e em Blocos de $128$ bits:} verificam se a quantidade de `0`s e `1`s está equilibrada em toda a sequência e dentro de blocos menores de $128$ bits.
+    \item \textbf{Teste de \textit{Runs} ou Sequências:} conta quantas vezes o bit alterna de `0` para `1` ou de `1` para `0` para verificar se há agrupamentos artificiais.
+    \item \textbf{Detecção de Periodicidade via FFT/DFT:} transforma os bits no domínio da frequência para identificar repetições ocultas que não aparecem na contagem simples.
+    \item \textbf{Uniformidade de Bytes e Autocorrelação:} agrupa os bits em $2.048$ bytes de $0$ a $255$ para o teste $\chi^2$, e mede a correlação entre bits separados por $1$ a $10$ posições, os chamados \textit{lags}.
+    \item \textbf{Estimativa de $\pi$ por Monte Carlo:} usa $1.024$ pares $(x, y) \in [0,1]^2$ formados por bytes aleatórios para estimar o valor de $\pi$ pela área de um quarto de círculo.
+\end{enumerate}
+
+\section{Resultados e Discussão}
+\label{sec:res}
+A Tabela~\ref{tab:resultados} apresenta os resultados numéricos obtidos para os seis cenários avaliados.
+
+\begin{table*}[htbp]
+\centering
+\caption{Comparação estatística entre PRNGs clássicos, QRNGs simulados e hardware IBM Quantum ($N = 16.384$ bits).}
+\label{tab:resultados}
+\begin{tabular}{lccccccccc}
+\toprule
+\textbf{Gerador} & \textbf{Prop. `1`} & \textbf{$H_\infty$} & \textbf{Monobit $p$} & \textbf{Block $p$} & \textbf{$\chi^2$ $p$} & \textbf{Runs $p$} & \textbf{DFT $p$} & \textbf{Máx.$|\text{AC}|$} & \textbf{Erro $\pi$} \\
+\midrule
+LCG (8 bits)               & 0,5000 & 1,0000 & 1,0000 & 1,0000 & 1,0000 & 0,9875 & \textbf{0,0000} & \textbf{0,2244} & 0,01659 \\
+Mersenne Twister           & 0,5021 & 0,9938 & 0,5898 & 0,7559 & 0,1352 & 0,2298 & 0,5375 & 0,0134 & 0,00487 \\
+QRNG Ideal (Qiskit)        & 0,4999 & 0,9998 & 0,9938 & 0,8436 & 0,6911 & 0,8026 & 0,6464 & 0,0126 & 0,04200 \\
+QRNG Ruído (NISQ)          & 0,4875 & 0,9643 & \textbf{0,0014} & 0,0705 & 0,8752 & 0,5330 & 0,3367 & 0,0144 & 0,03028 \\
+QRNG Ruído + Von Neumann   & 0,5042 & 0,9881 & 0,2916 & 0,2231 & 0,1469 & 0,3601 & 0,9201 & 0,0137 & \textbf{0,00097} \\
+IBM Quantum (\texttt{ibm\_fez}) & 0,5054 & 0,9845 & 0,1667 & - & 0,0601 & 0,6396 & - & 0,0168 & - \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsection{Por que Contar `0`s e `1`s Não Basta}
+O \textbf{LCG de 8 bits} obteve $p = 1{,}0000$ nos testes Monobit, em blocos e $\chi^2$. Isso acontece porque ele percorre todos os $256$ bytes possíveis em sequência fixa exatamente $8$ vezes ao longo dos $2.048$ bytes gerados, mantendo a contagem média perfeitamente equilibrada.
+
+No entanto, assim que se observa a ordem dos bits, a falha aparece claramente: o teste de periodicidade DFT na Fig.~\ref{fig:dft} reprova o LCG com $p = 0{,}0000$, a autocorrelação na Fig.~\ref{fig:autocorr} mostra um pico forte de $-0{,}2244$ na posição $8$, e o bitmap $128 \times 128$ da Fig.~\ref{fig:bitmap} exibe faixas diagonais repetitivas. Nos geradores quânticos e no Mersenne Twister, o bitmap tem aspecto uniforme de ruído branco.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\columnwidth]{../figuras/espectro_dft.png}
+    \caption{Detecção de periodicidade (FFT/DFT): picos repetitivos no LCG versus comportamento uniforme nos QRNGs.}
+    \label{fig:dft}
+\end{figure}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\columnwidth]{../figuras/bitmap_2d.png}
+    \caption{Visualização em bitmap $128 \times 128$ dos bits gerados: padrão geométrico visível apenas no LCG.}
+    \label{fig:bitmap}
+\end{figure}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\columnwidth]{../figuras/autocorrelacao.png}
+    \caption{Autocorrelação para deslocamentos de 1 a 10 bits e faixa de confiança de $95\%$.}
+    \label{fig:autocorr}
+\end{figure}
+
+\subsection{Impacto do Ruído NISQ e Correção com Von Neumann}
+Quando o simulador recebe ruído assimétrico de leitura, a proporção de `1`s cai para $0{,}4875$, reduzindo a Min-Entropia para $0{,}9643$ e causando reprovação no teste Monobit com $p = 0{,}0014 < 0{,}01$.
+
+Ao aplicar o \textbf{extrator de Von Neumann} sobre essa mesma sequência ruidosa, o equilíbrio volta para $0{,}5042$ com $H_\infty = 0{,}9881$, passando com folga em todos os testes: $p = 0{,}2916$ no Monobit e $p = 0{,}9201$ no DFT. Além disso, na estimativa de $\pi$ por Monte Carlo ilustrada na Fig.~\ref{fig:mc}, essa sequência pós-processada obteve o menor erro, de apenas $0{,}00097$. As Figuras~\ref{fig:dist} e \ref{fig:bytes} mostram o comparativo de equilíbrio, Min-Entropia e distribuição de bytes.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\columnwidth]{../figuras/distribuicao_bits.png}
+    \caption{Proporção de bits `1` e Min-Entropia ($H_\infty$) para os cenários avaliados.}
+    \label{fig:dist}
+\end{figure}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\columnwidth]{../figuras/uniformidade_bytes.png}
+    \caption{Histograma dos $2.048$ bytes agrupados ($0$ a $255$) para cada gerador.}
+    \label{fig:bytes}
+\end{figure}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\columnwidth]{../figuras/monte_carlo_pi.png}
+    \caption{Convergência da estimativa de $\pi$ pelo método de Monte Carlo ($1.024$ pontos).}
+    \label{fig:mc}
+\end{figure}
+
+\subsection{Execução em Hardware Real IBM Quantum}
+Na execução física sobre o computador quântico \texttt{ibm\_fez} da IBM Quantum com $2.048$ \textit{shots}, obteve-se proporção de `1`s igual a $0{,}5054$, entropia de Shannon de $0{,}999915$ bit/bit e $H_\infty = 0{,}9845$. A sequência foi aprovada nos testes Monobit com $p = 0{,}1667$, Qui-Quadrado com $p = 0{,}0601$ e \textit{Runs} com $p = 0{,}6396$, além de apresentar baixa autocorrelação máxima de $0{,}0168$. Isso comprova que a medição de qubits reais em superposição entrega aleatoriedade de alta qualidade na prática.
+
+\section{Aplicação Prática: QRNG Lab}
+\label{sec:app}
+Para demonstrar o uso real do gerador quântico, desenvolveu-se a aplicação \textit{QRNG Lab} no arquivo \texttt{aplicacao.py}, com versão de terminal e \textbf{Dashboard Web Interativo} acessível pela opção \texttt{--web}. A Tabela~\ref{tab:api} resume as funcionalidades disponíveis.
+
+\begin{table}[htbp]
+\centering
+\caption{Funcionalidades da aplicação prática \textit{QRNG Lab}.}
+\label{tab:api}
+\footnotesize
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{@{} >{\raggedright\arraybackslash}p{0.33\columnwidth} >{\raggedright\arraybackslash}p{0.59\columnwidth} @{}}
+\toprule
+\textbf{Módulo / Endpoint} & \textbf{Descrição} \\
+\midrule
+\texttt{/api/key}      & Gera chaves de 128, 256 ou 512 bits com SHA-256 \\
+\texttt{/api/password} & Cria senhas seguras sem viés de módulo \\
+\texttt{/api/draw}     & Sorteio justo usando algoritmo Fisher-Yates \\
+\texttt{/api/audit}    & Compara bits NISQ antes e depois de Von Neumann \\
+\texttt{/api/mc}       & Simula Monte Carlo $\pi$ ao vivo (QRNG vs. LCG) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Para evitar viés na escolha de caracteres de senhas ou participantes de sorteios, utiliza-se amostragem por rejeição: sorteiam-se apenas os bits necessários e descartam-se valores fora do intervalo desejado, garantindo chances iguais para todos os itens.
+
+\section{Conclusão}
+\label{sec:conc}
+Este trabalho comparou geradores pseudoaleatórios clássicos e geradores quânticos de números aleatórios por meio de simulação, análise estatística, execução em hardware real da IBM Quantum e aplicação prática. Ficou evidente que testes simples de contagem não são suficientes para garantir aleatoriedade, pois o LCG manteve equilíbrio perfeito na média enquanto exibia padrões visuais e periódicos claros.
+
+Embora o Mersenne Twister apresente ótimo comportamento estatístico, apenas o QRNG baseia sua imprevisibilidade em um fenômeno físico fundamental, formado pela superposição e pela medição quântica. Por fim, os testes no processador \texttt{ibm\_fez} confirmaram a viabilidade prática do método, e o extrator de Von Neumann mostrou-se uma solução simples e eficaz para eliminar desvios causados por ruído de hardware.
+
+\begin{thebibliography}{9}
+\bibitem{nielsen2010}
+M. A. Nielsen e I. L. Chuang, \textit{Quantum Computation and Quantum Information}, 10th ed. Cambridge University Press, 2010.
+
+\bibitem{herrero2017}
+M. Herrero-Collantes e J. C. Garcia-Escartin, ``Quantum random number generators,'' \textit{Reviews of Modern Physics}, vol. 89, no. 1, p. 015004, 2017.
+
+\bibitem{nist80022}
+A. Rukhin et al., ``A Statistical Test Suite for Random and Pseudorandom Number Generators for Cryptographic Applications,'' \textit{NIST Special Publication 800-22 Rev. 1a}, 2010.
+
+\bibitem{vonneumann1951}
+J. von Neumann, ``Various techniques used in connection with random digits,'' \textit{Applied Mathematics Series}, vol. 12, pp. 36--38, 1951.
+
+\bibitem{matsumoto1998}
+M. Matsumoto e T. Nishimura, ``Mersenne Twister: a 623-dimensionally equidistributed uniform pseudo-random number generator,'' \textit{ACM TOMACS}, vol. 8, no. 1, pp. 3--30, 1998.
+
+\bibitem{knuth1997}
+D. E. Knuth, \textit{The Art of Computer Programming, Volume 2: Seminumerical Algorithms}, 3rd ed. Addison-Wesley, 1997.
+
+\bibitem{preskill2018}
+J. Preskill, ``Quantum Computing in the NISQ era and beyond,'' \textit{Quantum}, vol. 2, p. 79, 2018.
+\end{thebibliography}
+
+\end{document}

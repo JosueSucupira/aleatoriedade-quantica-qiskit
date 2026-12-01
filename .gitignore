@@ -1,0 +1,19 @@
+# Ambiente virtual e Python
+.venv/
+__pycache__/
+*.py[cod]
+
+# Arquivos temporários de compilação LaTeX
+*.aux
+*.log
+*.nav
+*.out
+*.snm
+*.toc
+
+# Credenciais e variáveis de ambiente
+.env
+*.key
+
+# Roteiro pessoal de apresentação (manter apenas local)
+apresentacao/roteiro.md

@@ -1,0 +1,293 @@
+\documentclass[aspectratio=169,11pt]{beamer}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[portuguese]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+
+% Tema base limpo (sem barras pesadas ou caixas com sombra)
+\usetheme{default}
+\setbeamertemplate{navigation symbols}{}
+
+% Paleta minimalista: fundo branco, grafite escuro, azul-petróleo discreto
+\definecolor{ink}{RGB}{28, 35, 45}
+\definecolor{muted}{RGB}{110, 120, 135}
+\definecolor{accent}{RGB}{15, 118, 110}
+\definecolor{softbg}{RGB}{246, 248, 250}
+\definecolor{rulegray}{RGB}{226, 232, 240}
+\definecolor{alertred}{RGB}{185, 28, 28}
+
+\setbeamercolor{background canvas}{bg=white}
+\setbeamercolor{normal text}{fg=ink}
+\setbeamercolor{title}{fg=ink}
+\setbeamercolor{subtitle}{fg=muted}
+\setbeamercolor{author}{fg=ink}
+\setbeamercolor{institute}{fg=muted}
+\setbeamercolor{date}{fg=muted}
+\setbeamercolor{frametitle}{fg=ink}
+\setbeamercolor{structure}{fg=accent}
+\setbeamercolor{itemize item}{fg=accent}
+\setbeamercolor{itemize subitem}{fg=muted}
+\setbeamercolor{block title}{fg=accent, bg=softbg}
+\setbeamercolor{block body}{fg=ink, bg=softbg}
+
+\setbeamerfont{title}{size=\huge, series=\bfseries}
+\setbeamerfont{subtitle}{size=\normalsize, series=\normalfont}
+\setbeamerfont{frametitle}{size=\Large, series=\bfseries}
+\setbeamerfont{block title}{size=\normalsize, series=\bfseries}
+
+% Título do slide minimalista com linha fina
+\setbeamertemplate{frametitle}{%
+  \vspace{0.35cm}%
+  \insertframetitle\par%
+  \vspace{0.12cm}%
+  {\color{rulegray}\hrule height 0.7pt}%
+  \vspace{0.15cm}%
+}
+
+% Rodapé discreto apenas com numeração de slide
+\setbeamertemplate{footline}{%
+  \hfill%
+  {\color{muted}\scriptsize\insertframenumber\,/\,\inserttotalframenumber}%
+  \hspace{0.6cm}\vspace{0.35cm}%
+}
+
+% Espaçamento confortável entre itens
+\setlength{\leftmargini}{1.2em}
+\setbeamertemplate{itemize item}{\scriptsize$\blacksquare$}
+\setbeamertemplate{itemize subitem}{\scriptsize$\circ$}
+
+\title{Números Aleatórios Quânticos vs.\\Pseudoaleatórios Clássicos}
+\subtitle{Simulação em Qiskit, Hardware \texttt{ibm\_fez}, Ruído NISQ e Aplicação Prática}
+\author{Josué Sucupira de Oliveira \;\textbullet\; Calebe Sucupira de Oliveira}
+\institute{Disciplina de Computação Quântica}
+\date{Novembro de 2026}
+
+\begin{document}
+
+% Slide 1: Capa minimalista
+{
+\setbeamertemplate{footline}{}
+\begin{frame}
+    \vspace{0.8cm}
+    {\color{accent}\rule{1.8cm}{2pt}}\par
+    \vspace{0.5cm}
+    \usebeamerfont{title}\inserttitle\par
+    \vspace{0.3cm}
+    {\color{muted}\usebeamerfont{subtitle}\insertsubtitle}\par
+    \vspace{1.2cm}
+    {\small\insertauthor}\par
+    \vspace{0.15cm}
+    {\color{muted}\footnotesize\insertinstitute \;\textbullet\; \insertdate}
+\end{frame}
+}
+
+% Slide 2: Roteiro
+\begin{frame}{Roteiro da Apresentação}
+    \vspace{0.2cm}
+    \begin{columns}[T]
+        \column{0.46\textwidth}
+        \textbf{\color{accent}01 \quad Fundamentos}
+        \begin{itemize}\itemsep6pt
+            \item PRNGs clássicos (LCG e Mersenne Twister)
+            \item QRNG com porta Hadamard
+            \item Ruído NISQ e Extrator de Von Neumann
+        \end{itemize}
+        \vspace{0.5cm}
+        \textbf{\color{accent}02 \quad Experimento}
+        \begin{itemize}\itemsep6pt
+            \item Circuito de 8 qubits e 6 cenários
+            \item Bateria de testes estatísticos
+        \end{itemize}
+
+        \column{0.46\textwidth}
+        \textbf{\color{accent}03 \quad Resultados}
+        \begin{itemize}\itemsep6pt
+            \item Tabela comparativa ($N = 16.384$ bits)
+            \item Periodicidade (DFT), autocorrelação e bitmap
+            \item Monte Carlo ($\pi$) e hardware \texttt{ibm\_fez}
+        \end{itemize}
+        \vspace{0.5cm}
+        \textbf{\color{accent}04 \quad Aplicação e Conclusão}
+        \begin{itemize}\itemsep6pt
+            \item Dashboard Web \textit{QRNG Lab}
+            \item Síntese final
+        \end{itemize}
+    \end{columns}
+\end{frame}
+
+% Slide 3: Clássico vs Quântico
+\begin{frame}{Determinismo Clássico vs. Aleatoriedade Quântica}
+    \begin{columns}[T]
+        \column{0.46\textwidth}
+        \begin{block}{PRNGs Clássicos (Algorítmicos)}
+            \begin{itemize}\itemsep8pt
+                \item Dependem de fórmulas determinísticas e de uma semente (\textit{seed}).
+                \item \textbf{LCG ($X_{k+1}=(aX_k+c)\bmod m$):} simples, porém com ciclos curtos e padrões ocultos.
+                \item \textbf{Mersenne Twister:} padrão do Python; ótima estatística, mas previsível após 624 saídas.
+            \end{itemize}
+        \end{block}
+
+        \column{0.46\textwidth}
+        \begin{block}{QRNG (Porta Hadamard)}
+            \begin{itemize}\itemsep8pt
+                \item Qubit em $|0\rangle$ recebe a porta Hadamard:
+                \[
+                    H|0\rangle = \frac{|0\rangle + |1\rangle}{\sqrt{2}}
+                \]
+                \item Medição colapsa para `0` ou `1` com $50\%$ exato.
+                \item Imprevisível por lei física, mesmo conhecendo todo o circuito.
+            \end{itemize}
+        \end{block}
+    \end{columns}
+\end{frame}
+
+% Slide 4: Ruído NISQ e Von Neumann
+\begin{frame}{Ruído de Hardware (NISQ) e Extrator de Von Neumann}
+    \begin{columns}[T]
+        \column{0.46\textwidth}
+        \begin{block}{\color{alertred}O Problema: Viés de Leitura}
+            \begin{itemize}\itemsep8pt
+                \item Em hardware real, o estado $|1\rangle$ decai para $|0\rangle$ na medição com mais frequência que o inverso.
+                \item Na simulação NISQ, a proporção de `1`s cai para \textbf{48,75\%} ($H_\infty = 0{,}9643$), reprovando no teste Monobit ($p = 0{,}0014$).
+            \end{itemize}
+        \end{block}
+
+        \column{0.46\textwidth}
+        \begin{block}{A Solução: Pares de Von Neumann}
+            \begin{itemize}\itemsep8pt
+                \item Lê os bits brutos em pares $(b_{2i}, b_{2i+1})$:
+                \[
+                    (0,1)\mapsto 0, \quad (1,0)\mapsto 1
+                \]
+                \[
+                    (0,0) \text{ e } (1,1) \mapsto \text{descartado}
+                \]
+                \item Como $P(0,1) = P(1,0)$, elimina o viés exatamente sem suposições complexas.
+            \end{itemize}
+        \end{block}
+    \end{columns}
+\end{frame}
+
+% Slide 5: Circuito e Cenários
+\begin{frame}{Circuito QRNG e Cenários Avaliados ($N = 16.384$ bits)}
+    \begin{columns}[c]
+        \column{0.48\textwidth}
+        \includegraphics[width=\linewidth]{../figuras/circuito_qrng.png}
+
+        \column{0.48\textwidth}
+        \textbf{Seis cenários ($2.048$ shots de 8 qubits):}
+        \vspace{0.2cm}
+        \begin{enumerate}\itemsep5pt
+            \item \textbf{LCG (8 bits):} $a=137, c=187, m=256$.
+            \item \textbf{Mersenne Twister:} Python \texttt{random}.
+            \item \textbf{QRNG Ideal:} Qiskit \texttt{AerSimulator}.
+            \item \textbf{QRNG Ruído (NISQ):} erro de porta 2\% + leitura 3\% / 6\%.
+            \item \textbf{QRNG Ruído + Von Neumann:} fluxo corrigido.
+            \item \textbf{IBM Quantum (\texttt{ibm\_fez}):} hardware real via \texttt{SamplerV2}.
+        \end{enumerate}
+    \end{columns}
+\end{frame}
+
+% Slide 6: Resultados Consolidados
+\begin{frame}{Resultados Estatísticos ($N = 16.384$ bits)}
+    \centering
+    \scriptsize
+    \renewcommand{\arraystretch}{1.2}
+    \begin{tabular}{@{}lccccccccc@{}}
+    \toprule
+    \textbf{Gerador} & \textbf{Prop. `1`} & \textbf{$H_\infty$} & \textbf{Mono $p$} & \textbf{Blk $p$} & \textbf{$\chi^2$ $p$} & \textbf{Runs $p$} & \textbf{DFT $p$} & \textbf{Máx.$|\text{AC}|$} & \textbf{Erro $\pi$} \\
+    \midrule
+    LCG (8 bits)                    & 0,5000 & 1,0000 & 1,0000 & 1,0000 & 1,0000 & 0,9875 & \textcolor{alertred}{\textbf{0,0000}} & \textcolor{alertred}{\textbf{0,2244}} & 0,01659 \\
+    Mersenne Twister                & 0,5021 & 0,9938 & 0,5898 & 0,7559 & 0,1352 & 0,2298 & 0,5375 & 0,0134 & 0,00487 \\
+    QRNG Ideal (Qiskit)             & \textbf{0,4999} & \textbf{0,9998} & \textbf{0,9938} & \textbf{0,8436} & 0,6911 & 0,8026 & 0,6464 & \textbf{0,0126} & 0,04200 \\
+    QRNG Ruído (NISQ)               & 0,4875 & 0,9643 & \textcolor{alertred}{\textbf{0,0014}} & 0,0705 & 0,8752 & 0,5330 & 0,3367 & 0,0144 & 0,03028 \\
+    QRNG Ruído + Von Neumann        & 0,5042 & 0,9881 & \textcolor{accent}{\textbf{0,2916}} & 0,2231 & 0,1469 & 0,3601 & \textbf{0,9201} & 0,0137 & \textbf{0,00097} \\
+    IBM Quantum (\texttt{ibm\_fez}) & 0,5054 & 0,9845 & 0,1667 & ---    & 0,0601 & 0,6396 & ---    & 0,0168 & --- \\
+    \bottomrule
+    \end{tabular}
+    \vspace{0.35cm}
+    \begin{flushleft}
+    \small
+    \begin{itemize}\itemsep4pt
+        \item \textbf{LCG:} engana contagem simples ($p=1{,}0$), mas \textbf{colapsa na periodicidade ($p=0{,}0000$)} e autocorrelação.
+        \item \textbf{Von Neumann:} recupera o equilíbrio NISQ ($p = 0{,}0014 \to 0{,}2916$) e atinge o menor erro de $\pi$ ($0{,}00097$).
+        \item \textbf{Hardware \texttt{ibm\_fez}:} aprovado em Monobit ($0{,}1667$), $\chi^2$ ($0{,}0601$) e \textit{Runs} ($0{,}6396$).
+    \end{itemize}
+    \end{flushleft}
+\end{frame}
+
+% Slide 7: DFT
+\begin{frame}{Detecção de Periodicidade (FFT / DFT)}
+    \centering
+    \includegraphics[height=0.70\textheight]{../figuras/espectro_dft.png}\par
+    \vspace{0.15cm}
+    {\color{muted}\footnotesize Picos repetitivos evidentes no LCG ($p=0{,}0000$) versus espectro plano de ruído branco nos QRNGs.}
+\end{frame}
+
+% Slide 8: Autocorrelação
+\begin{frame}{Autocorrelação Sequencial (Lags 1 a 10)}
+    \centering
+    \includegraphics[height=0.74\textheight]{../figuras/autocorrelacao.png}
+\end{frame}
+
+% Slide 9: Bitmap 2D
+\begin{frame}{Inspeção Visual: Bitmap $128 \times 128$}
+    \centering
+    \includegraphics[height=0.76\textheight]{../figuras/bitmap_2d.png}
+\end{frame}
+
+% Slide 10: Equilíbrio e Bytes
+\begin{frame}{Equilíbrio de Bits, Min-Entropia e Bytes}
+    \begin{columns}[c]
+        \column{0.50\textwidth}
+        \includegraphics[width=\linewidth]{../figuras/distribuicao_bits.png}
+        \column{0.48\textwidth}
+        \includegraphics[width=\linewidth]{../figuras/uniformidade_bytes.png}
+    \end{columns}
+\end{frame}
+
+% Slide 11: Monte Carlo
+\begin{frame}{Convergência de Monte Carlo para $\pi$}
+    \centering
+    \includegraphics[height=0.74\textheight]{../figuras/monte_carlo_pi.png}
+\end{frame}
+
+% Slide 12: Aplicação Prática
+\begin{frame}{Aplicação Prática: \textit{QRNG Lab} (\texttt{aplicacao.py})}
+    \vspace{0.2cm}
+    Aplicação com terminal (\texttt{--demo}) e \textbf{Dashboard Web Interativo} (\texttt{--web}):
+    \vspace{0.35cm}
+    \begin{columns}[T]
+        \column{0.46\textwidth}
+        \begin{block}{Segurança e Criptografia}
+            \begin{itemize}\itemsep8pt
+                \item \textbf{Chaves (128/256/512 bits):} condicionamento via SHA-256.
+                \item \textbf{Senhas Seguras:} geração sem viés por amostragem por rejeição.
+            \end{itemize}
+        \end{block}
+
+        \column{0.46\textwidth}
+        \begin{block}{Auditoria e Simulação}
+            \begin{itemize}\itemsep8pt
+                \item \textbf{Sorteio Justo:} embaralhamento Fisher-Yates quântico.
+                \item \textbf{Canvas ao Vivo:} Monte Carlo $\pi$ comparando QRNG vs. LCG.
+            \end{itemize}
+        \end{block}
+    \end{columns}
+\end{frame}
+
+% Slide 13: Conclusão
+\begin{frame}{Conclusão}
+    \vspace{0.25cm}
+    \begin{itemize}\itemsep12pt
+        \item \textbf{Contar `0`s e `1`s não basta:} o LCG passou nos testes marginais, mas foi desmascarado pela periodicidade (DFT), autocorrelação e bitmap.
+        \item \textbf{Mersenne Twister vs. QRNG:} estatisticamente parecidos, porém apenas o QRNG tem imprevisibilidade garantida pela física quântica.
+        \item \textbf{Extrator de Von Neumann funciona:} eliminou o viés de leitura NISQ ($p = 0{,}0014 \to 0{,}2916$).
+        \item \textbf{Hardware real validado:} o processador \texttt{ibm\_fez} atingiu entropia de $0{,}999915$ bit/bit na prática.
+    \end{itemize}
+\end{frame}
+
+\end{document}
