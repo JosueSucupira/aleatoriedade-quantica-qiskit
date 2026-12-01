@@ -158,11 +158,12 @@
     \end{columns}
 \end{frame}
 
-% Slide 6: Resultados Consolidados
+% Slide 5: Resultados Consolidados
 \begin{frame}{Resultados Estatísticos ($N = 16.384$ bits)}
     \centering
-    \scriptsize
-    \renewcommand{\arraystretch}{1.2}
+    \setlength{\tabcolsep}{4.5pt}
+    \renewcommand{\arraystretch}{1.22}
+    \resizebox{\textwidth}{!}{%
     \begin{tabular}{@{}lccccccccc@{}}
     \toprule
     \textbf{Gerador} & \textbf{Prop. `1`} & \textbf{$H_\infty$} & \textbf{Mono $p$} & \textbf{Blk $p$} & \textbf{$\chi^2$ $p$} & \textbf{Runs $p$} & \textbf{DFT $p$} & \textbf{Máx.$|\text{AC}|$} & \textbf{Erro $\pi$} \\
@@ -174,8 +175,9 @@
     QRNG Ruído + Von Neumann        & 0,5042 & 0,9881 & \textcolor{accent}{\textbf{0,2916}} & 0,2231 & 0,1469 & 0,3601 & \textbf{0,9201} & 0,0137 & \textbf{0,00097} \\
     IBM Quantum (\texttt{ibm\_fez}) & 0,5054 & 0,9845 & 0,1667 & ---    & 0,0601 & 0,6396 & ---    & 0,0168 & --- \\
     \bottomrule
-    \end{tabular}
-    \vspace{0.35cm}
+    \end{tabular}%
+    }
+    \vspace{0.3cm}
     \begin{flushleft}
     \small
     \begin{itemize}\itemsep4pt
