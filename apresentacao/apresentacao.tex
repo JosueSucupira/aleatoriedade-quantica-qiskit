@@ -87,51 +87,52 @@
 % Slide 2: Clássico vs Quântico
 \begin{frame}{Determinismo Clássico vs. Aleatoriedade Quântica}
     \begin{columns}[T]
-        \column{0.46\textwidth}
+        \column{0.47\textwidth}
         \begin{block}{PRNGs Clássicos (Algorítmicos)}
-            \begin{itemize}\itemsep8pt
-                \item Dependem de fórmulas determinísticas e de uma semente (\textit{seed}).
-                \item \textbf{LCG ($X_{k+1}=(aX_k+c)\bmod m$):} simples, porém com ciclos curtos e padrões ocultos.
-                \item \textbf{Mersenne Twister:} padrão do Python; ótima estatística, mas previsível após 624 saídas.
+            \begin{itemize}\itemsep7pt
+                \item Partem de uma semente (\textit{seed}): mesma entrada gera sempre a mesma saída.
+                \item \textbf{LCG ($X_{k+1}=(aX_k+c)\bmod m$):} resto de divisão modular; com 8 bits ($m=256$), repete ciclo rápido.
+                \item \textbf{Mersenne Twister:} vetor de 624 inteiros com ciclo longo, mas previsível se 624 saídas forem observadas.
             \end{itemize}
         \end{block}
 
-        \column{0.46\textwidth}
+        \column{0.47\textwidth}
         \begin{block}{QRNG (Porta Hadamard)}
-            \begin{itemize}\itemsep8pt
-                \item Qubit em $|0\rangle$ recebe a porta Hadamard:
+            \begin{itemize}\itemsep7pt
+                \item Qubit inicia em $|0\rangle$ e a porta Hadamard cria superposição uniforme:
                 \[
                     H|0\rangle = \frac{|0\rangle + |1\rangle}{\sqrt{2}}
                 \]
-                \item Medição colapsa para `0` ou `1` com $50\%$ exato.
+                \item Na medição, colapsa para `0` ou `1` com $50\%$ de chance cada.
                 \item Imprevisível por lei física, mesmo conhecendo todo o circuito.
             \end{itemize}
         \end{block}
     \end{columns}
 \end{frame}
 
-% Slide 4: Ruído NISQ e Von Neumann
+% Slide 3: Ruído NISQ e Von Neumann
 \begin{frame}{Ruído de Hardware (NISQ) e Extrator de Von Neumann}
     \begin{columns}[T]
-        \column{0.46\textwidth}
+        \column{0.47\textwidth}
         \begin{block}{\color{alertred}O Problema: Viés de Leitura}
-            \begin{itemize}\itemsep8pt
-                \item Em hardware real, o estado $|1\rangle$ decai para $|0\rangle$ na medição com mais frequência que o inverso.
-                \item Na simulação NISQ, a proporção de `1`s cai para \textbf{48,75\%} ($H_\infty = 0{,}9643$), reprovando no teste Monobit ($p = 0{,}0014$).
+            \begin{itemize}\itemsep7pt
+                \item Chips atuais (\textbf{NISQ}) têm ruído: na leitura, $|1\rangle$ decai para $|0\rangle$ mais fácil que o inverso.
+                \item Com ruído, a proporção de `1`s cai para \textbf{48,75\%} ($H_\infty = 0{,}9643$).
+                \item Reprova no \textbf{teste Monobit} (contagem total de `0`s e `1`s): $p = 0{,}0014 < 0{,}01$.
             \end{itemize}
         \end{block}
 
-        \column{0.46\textwidth}
-        \begin{block}{A Solução: Pares de Von Neumann}
-            \begin{itemize}\itemsep8pt
-                \item Lê os bits brutos em pares $(b_{2i}, b_{2i+1})$:
+        \column{0.47\textwidth}
+        \begin{block}{A Solução: Filtro de Von Neumann}
+            \begin{itemize}\itemsep7pt
+                \item Lê os bits em pares $(b_{2i}, b_{2i+1})$ para remover o viés:
                 \[
                     (0,1)\mapsto 0, \quad (1,0)\mapsto 1
                 \]
                 \[
                     (0,0) \text{ e } (1,1) \mapsto \text{descartado}
                 \]
-                \item Como $P(0,1) = P(1,0)$, elimina o viés exatamente sem suposições complexas.
+                \item Como $P(0,1) = P(1,0)$ mesmo com chip viciado, devolve equilíbrio de $50\%$.
             \end{itemize}
         \end{block}
     \end{columns}

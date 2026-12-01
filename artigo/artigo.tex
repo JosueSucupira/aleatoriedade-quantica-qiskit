@@ -42,41 +42,40 @@ Este trabalho compara experimentalmente dois geradores clássicos, LCG e Mersenn
 \label{sec:fund}
 
 \subsection{Geradores Pseudoaleatórios Clássicos}
-Um PRNG é um algoritmo que gera números sequencialmente a partir de uma semente inicial. Como o estado interno é finito, toda sequência clássica acaba se repetindo após algum período.
+Um PRNG é um algoritmo que gera números sequencialmente a partir de um valor numérico inicial chamado de semente, ou \textit{seed}. Como toda a sequência deriva de operações matemáticas determinísticas sobre um estado interno finito, repetir a mesma semente produz exatamente os mesmos números, e a sequência acaba se repetindo após algum período.
 
-\textbf{Gerador Congruente Linear, LCG:} calcula o próximo número pela fórmula modular \cite{knuth1997}:
+\textbf{Gerador Congruente Linear, LCG:} calcula o próximo número da sequência a partir do anterior por meio de uma fórmula modular simples \cite{knuth1997}:
 \begin{equation}
 X_{k+1} = (a X_k + c) \bmod m,
 \end{equation}
-onde $m$ é o módulo, $a$ é o multiplicador e $c$ é o incremento. É muito rápido e simples, mas quando usa parâmetros pequenos, como $m = 256$ de 8 bits, apresenta ciclos curtos e padrões repetitivos fáceis de detectar.
+onde $m$ é o módulo que limita o intervalo dos valores gerados, $a$ é o multiplicador e $c$ é o incremento. Trata-se de um método muito rápido e leve, porém, quando utiliza um módulo pequeno, como $m = 256$ de 8 bits, só consegue produzir no máximo $256$ valores distintos antes de reiniciar o mesmo ciclo, gerando padrões repetitivos fáceis de detectar.
 
-\textbf{Mersenne Twister, MT19937:} é o gerador padrão do módulo \texttt{random} do Python \cite{matsumoto1998}. Possui um período gigantesco de $2^{19937} - 1$ e passa na maioria dos testes estatísticos. Ainda assim, continua sendo determinístico: se um observador capturar $624$ saídas consecutivas, consegue reconstruir o estado interno e prever os próximos números, razão pela qual não deve ser usado para criptografia.
+\textbf{Mersenne Twister, MT19937:} é o gerador padrão do módulo \texttt{random} da linguagem Python \cite{matsumoto1998}. Em vez de uma única multiplicação modular, ele mantém um vetor interno com $624$ inteiros de $32$ bits e aplica operações rápidas de deslocamento e mistura bit a bit, alcançando um período gigantesco de $2^{19937} - 1$ antes de se repetir e passando na maioria dos testes estatísticos. Ainda assim, continua sendo determinístico: se um observador capturar $624$ saídas consecutivas, consegue reconstruir o vetor de estado interno e prever todos os próximos números, razão pela qual não deve ser utilizado para criptografia.
 
 \subsection{Gerador Quântico com Porta Hadamard}
-Um qubit começa normalmente no estado $|0\rangle$. Aplicando a porta quântica Hadamard $H$, o qubit entra em superposição uniforme:
+Na computação quântica, a unidade básica de informação é o qubit, que pode assumir os estados base $|0\rangle$ e $|1\rangle$ ou uma combinação linear de ambos. O qubit inicia normalmente no estado $|0\rangle$ e recebe a porta quântica Hadamard $H$, que atua como um divisor equilibrado de caminhos e coloca o qubit em superposição uniforme:
 \begin{equation}
 H = \frac{1}{\sqrt{2}} \begin{pmatrix} 1 & 1 \\ 1 & -1 \end{pmatrix}, \quad H|0\rangle = \frac{1}{\sqrt{2}}(|0\rangle + |1\rangle).
 \end{equation}
-
-Ao realizar uma medição projetiva na base computacional $\{|0\rangle, |1\rangle\}$ \cite[Cap.~1 e Seção~2.2.5]{nielsen2010}, as probabilidades de saída são dadas pelo quadrado das amplitudes:
+Enquanto nenhuma leitura é feita, o qubit permanece nessa superposição. Ao realizar uma medição projetiva na base computacional $\{|0\rangle, |1\rangle\}$ \cite[Cap.~1 e Seção~2.2.5]{nielsen2010}, o estado é forçado a colapsar para `0` ou `1`, com probabilidades dadas pelo quadrado das amplitudes:
 \begin{equation}
 P(0) = \left(\frac{1}{\sqrt{2}}\right)^2 = \frac{1}{2}, \qquad P(1) = \left(\frac{1}{\sqrt{2}}\right)^2 = \frac{1}{2}.
 \end{equation}
-Com $n$ qubits em paralelo, cada execução ou \textit{shot} do circuito gera $n$ bits independentes e equiprováveis, totalizando $1$ bit de entropia por qubit.
+Com $n$ qubits em paralelo, cada execução ou \textit{shot} do circuito gera $n$ bits fisicamente independentes e equiprováveis, totalizando $1$ bit de entropia por qubit.
 
 \subsection{Ruído de Hardware e Extrator de Von Neumann}
-Em processadores quânticos reais, o erro de porta por despolarização e, principalmente, o erro assimétrico de leitura, ligado ao relaxamento físico de \textit{amplitude damping} $T_1$ \cite[Seção~8.3.5]{nielsen2010}, fazem com que o estado $|1\rangle$ decaia para $|0\rangle$ durante a medição com mais frequência do que o inverso, gerando um leve desvio na proporção de bits, como $48{,}75\%$ de `1`s em vez de $50\%$.
+Os processadores quânticos disponíveis atualmente pertencem à era NISQ, sigla para dispositivos quânticos de escala intermediária e ruidosos. Nesses equipamentos físicos, ocorrem erros de porta por despolarização e, principalmente, o erro assimétrico de leitura, ligado ao relaxamento físico de \textit{amplitude damping} $T_1$ \cite[Seção~8.3.5]{nielsen2010}. Nesse processo, o estado $|1\rangle$, por ser mais energético, decai para o estado $|0\rangle$ durante a janela de medição com mais frequência do que o inverso, gerando um leve desvio na proporção de bits, como $48{,}75\%$ de `1`s em vez de $50\%$.
 
-Para avaliar esse desvio no pior caso, além da entropia binária de Shannon $H(X) = -p_0\log_2 p_0 - p_1\log_2 p_1$ \cite[Seção~11.2.1]{nielsen2010}, utiliza-se a \textbf{Min-Entropia} $H_\infty$:
+Para avaliar esse desvio no pior caso, além da entropia binária de Shannon $H(X) = -p_0\log_2 p_0 - p_1\log_2 p_1$ \cite[Seção~11.2.1]{nielsen2010}, utiliza-se a \textbf{Min-Entropia} $H_\infty$, que mede a imprevisibilidade considerando o desfecho mais provável para um atacante:
 \begin{equation}
 H_\infty(X) = -\log_2\left(\max(p_0, p_1)\right).
 \end{equation}
 
-Para eliminar qualquer viés constante sem depender de suposições complexas, Von Neumann \cite{vonneumann1951} propôs um método simples de leitura em pares $(b_{2i}, b_{2i+1})$:
+Para eliminar qualquer viés constante sem depender de um hardware perfeito, John von Neumann \cite{vonneumann1951} propôs um filtro simples aplicado sobre pares consecutivos de bits $(b_{2i}, b_{2i+1})$:
 \begin{equation}
 (0, 1) \mapsto 0, \quad (1, 0) \mapsto 1, \quad (0, 0) \text{ e } (1, 1) \mapsto \text{descartado}.
 \end{equation}
-Como a probabilidade do par $(0, 1)$ é $(1-p)p$ e a do par $(1, 0)$ é exatamente a mesma $p(1-p)$, os bits mantidos ficam perfeitamente equilibrados em $50\% / 50\%$, ao custo de descartar cerca de metade dos bits brutos. Em aplicações de segurança, pode-se ainda aplicar uma função hash como o SHA-256 para misturar e comprimir os bits.
+A lógica é direta: mesmo que o chip favoreça o bit `0` com probabilidade $1-p$ e o bit `1` com probabilidade $p$, a chance de observar o par $(0, 1)$ é $(1-p)p$ e a do par $(1, 0)$ é exatamente a mesma, $p(1-p)$. Assim, os bits mantidos ficam perfeitamente equilibrados em $50\%$ para cada lado, ao custo de descartar cerca de metade dos bits brutos. Em aplicações de segurança, pode-se ainda aplicar uma função hash como o SHA-256 para misturar e comprimir os bits.
 
 \section{Metodologia e Testes Estatísticos}
 \label{sec:met}
@@ -114,13 +113,13 @@ IBM Quantum (\texttt{ibm\_fez}) & Hardware real via \texttt{SamplerV2}, $2.048$ 
 \end{table}
 
 \subsection{Métricas de Avaliação Estatística}
-Para verificar se os bits se comportam como uma sequência verdadeiramente aleatória, adotou-se o nível de significância $\alpha = 0{,}01$, em que $p\text{-valor} \ge 0{,}01$ indica aprovação. Aplicaram-se os seguintes testes:
+Para verificar se os bits se comportam como uma sequência verdadeiramente aleatória, adotou-se o nível de significância $\alpha = 0{,}01$: cada teste calcula um $p\text{-valor}$ que mede a compatibilidade dos dados com uma fonte justa. Valores de $p \ge 0{,}01$ indicam aprovação, enquanto valores menores apontam desvio estatístico ou padrão artificial. Aplicaram-se os seguintes testes:
 \begin{enumerate}
-    \item \textbf{Teste Monobit e em Blocos de $128$ bits:} verificam se a quantidade de `0`s e `1`s está equilibrada em toda a sequência e dentro de blocos menores de $128$ bits.
-    \item \textbf{Teste de \textit{Runs} ou Sequências:} conta quantas vezes o bit alterna de `0` para `1` ou de `1` para `0` para verificar se há agrupamentos artificiais.
-    \item \textbf{Detecção de Periodicidade via FFT/DFT:} transforma os bits no domínio da frequência para identificar repetições ocultas que não aparecem na contagem simples.
-    \item \textbf{Uniformidade de Bytes e Autocorrelação:} agrupa os bits em $2.048$ bytes de $0$ a $255$ para o teste $\chi^2$, e mede a correlação entre bits separados por $1$ a $10$ posições, os chamados \textit{lags}.
-    \item \textbf{Estimativa de $\pi$ por Monte Carlo:} usa $1.024$ pares $(x, y) \in [0,1]^2$ formados por bytes aleatórios para estimar o valor de $\pi$ pela área de um quarto de círculo.
+    \item \textbf{Teste Monobit e em Blocos de $128$ bits:} o Monobit é a verificação mais básica, contando a proporção total de `0`s e `1`s na sequência inteira; o teste em blocos repete essa checagem dentro de subsegmentos de $128$ bits para garantir equilíbrio local.
+    \item \textbf{Teste de \textit{Runs} ou Sequências:} conta quantas vezes o bit alterna de `0` para `1` ou de `1` para `0`, verificando se a troca entre valores ocorre de forma natural, sem agrupamentos artificiais longos.
+    \item \textbf{Detecção de Periodicidade via FFT/DFT:} converte a sequência de bits para o domínio da frequência por meio da Transformada Discreta de Fourier, revelando repetições periódicas ocultas que não aparecem na contagem simples.
+    \item \textbf{Uniformidade de Bytes e Autocorrelação:} agrupa os bits em $2.048$ bytes de $0$ a $255$ para o teste Qui-Quadrado $\chi^2$, avaliando se todos os valores ocorrem com frequência semelhante, e mede a autocorrelação entre bits separados por $1$ a $10$ posições, os chamados \textit{lags}, para checar se um bit influencia os seus vizinhos.
+    \item \textbf{Estimativa de $\pi$ por Monte Carlo:} usa $1.024$ pares $(x, y) \in [0,1]^2$ formados por bytes aleatórios como coordenadas em um quadrado unitário para estimar o valor de $\pi$ pela área de um quarto de círculo.
 \end{enumerate}
 
 \section{Resultados e Discussão}
